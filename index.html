@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simple Calculator</title>
+  <style>
+    :root {
+      --bg: #f3f5f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #3b82f6;
+      --primary-dark: #2563eb;
+      --op: #eef2ff;
+      --danger: #ef4444;
+      --shadow: 0 10px 25px rgba(31, 41, 55, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, #eef2ff, var(--bg));
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      padding: 24px;
+    }
+
+    .calculator {
+      width: min(380px, 100%);
+      background: var(--card);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      border: 1px solid #e5e7eb;
+    }
+
+    .display {
+      padding: 20px;
+      background: #111827;
+      color: #fff;
+      display: grid;
+      gap: 8px;
+      min-height: 120px;
+    }
+
+    .expression {
+      min-height: 24px;
+      font-size: 0.95rem;
+      color: #cbd5e1;
+      word-break: break-all;
+    }
+
+    .result {
+      font-size: 2rem;
+      font-weight: 700;
+      text-align: right;
+      word-break: break-all;
+    }
+
+    .buttons {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      padding: 16px;
+    }
+
+    button {
+      border: none;
+      border-radius: 14px;
+      padding: 14px 10px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: #f8fafc;
+      color: var(--text);
+      transition: transform 0.05s ease, filter 0.15s ease;
+      user-select: none;
+    }
+
+    button:hover { filter: brightness(0.96); }
+    button:active { transform: translateY(1px); }
+
+    .operator { background: var(--op); color: #3730a3; }
+    .equal { background: var(--primary); color: #fff; }
+    .equal:hover { background: var(--primary-dark); }
+    .clear { background: #fee2e2; color: #b91c1c; }
+    .zero { grid-column: span 2; }
+
+    .hint {
+      padding: 0 18px 16px;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <main class="calculator" aria-label="계산기">
+    <section class="display">
+      <div id="expression" class="expression" aria-live="polite"></div>
+      <div id="result" class="result" aria-live="polite">0</div>
+    </section>
+
+    <section class="buttons">
+      <button class="clear" data-action="clear">AC</button>
+      <button data-action="backspace">⌫</button>
+      <button class="operator" data-value="/">÷</button>
+      <button class="operator" data-value="*">×</button>
+
+      <button data-value="7">7</button>
+      <button data-value="8">8</button>
+      <button data-value="9">9</button>
+      <button class="operator" data-value="-">−</button>
+
+      <button data-value="4">4</button>
+      <button data-value="5">5</button>
+      <button data-value="6">6</button>
+      <button class="operator" data-value="+">+</button>
+
+      <button data-value="1">1</button>
+      <button data-value="2">2</button>
+      <button data-value="3">3</button>
+      <button class="equal" data-action="equals">=</button>
+
+      <button class="zero" data-value="0">0</button>
+      <button data-value=".">.</button>
+    </section>
+
+    <p class="hint">키보드 입력 지원: 숫자, + - * /, Enter, Backspace, Esc</p>
+  </main>
+
+  <script>
+    const expressionEl = document.getElementById('expression');
+    const resultEl = document.getElementById('result');
+    const buttons = document.querySelector('.buttons');
+
+    let expression = '';
+
+    const isOperator = (ch) => ['+', '-', '*', '/'].includes(ch);
+
+    function formatExpression(exp) {
+      return exp
+        .replaceAll('*', ' × ')
+        .replaceAll('/', ' ÷ ')
+        .replaceAll('+', ' + ')
+        .replaceAll('-', ' − ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function canAddDot(exp) {
+      const parts = exp.split(/[+\-*/]/);
+      const current = parts[parts.length - 1];
+      return !current.includes('.');
+    }
+
+    function sanitizeExpression(exp) {
+      // 맨 앞 연산자 정리(단, 음수 시작 '-'는 허용)
+      if (exp.length > 1 && isOperator(exp[0]) && exp[0] !== '-') {
+        exp = exp.slice(1);
+      }
+
+      // 연속 연산자 정리 (예: 5+-*2 -> 5-2)
+      exp = exp.replace(/([+*/-]){2,}/g, (match) => match.slice(-1));
+
+      return exp;
+    }
+
+    function evaluateExpression(exp) {
+      if (!exp) return '0';
+
+      const cleaned = exp.replace(/[^0-9+\-*/.]/g, '');
+      if (!cleaned) return '0';
+      if (/[+\-*/.]$/.test(cleaned)) return '...';
+
+      try {
+        const value = Function(`"use strict"; return (${cleaned})`)();
+        if (!Number.isFinite(value)) return 'Error';
+        return Number(value.toFixed(10)).toString();
+      } catch {
+        return 'Error';
+      }
+    }
+
+    function render() {
+      expressionEl.textContent = formatExpression(expression);
+      resultEl.textContent = evaluateExpression(expression);
+    }
+
+    function appendValue(value) {
+      if (value === '.') {
+        if (!canAddDot(expression)) return;
+        if (expression === '' || isOperator(expression.at(-1))) {
+          expression += '0';
+        }
+      }
+
+      if (isOperator(value)) {
+        if (expression === '' && value !== '-') return;
+        if (isOperator(expression.at(-1))) {
+          expression = expression.slice(0, -1);
+        }
+      }
+
+      expression += value;
+      expression = sanitizeExpression(expression);
+      render();
+    }
+
+    function clearAll() {
+      expression = '';
+      render();
+    }
+
+    function backspace() {
+      expression = expression.slice(0, -1);
+      render();
+    }
+
+    function applyEquals() {
+      const result = evaluateExpression(expression);
+      if (result === 'Error' || result === '...') return;
+      expression = result;
+      render();
+    }
+
+    buttons.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+
+      const value = btn.dataset.value;
+      const action = btn.dataset.action;
+
+      if (value) appendValue(value);
+      if (action === 'clear') clearAll();
+      if (action === 'backspace') backspace();
+      if (action === 'equals') applyEquals();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (/^[0-9]$/.test(e.key)) appendValue(e.key);
+      if (['+', '-', '*', '/'].includes(e.key)) appendValue(e.key);
+      if (e.key === '.') appendValue('.');
+      if (e.key === 'Enter' || e.key === '=') applyEquals();
+      if (e.key === 'Backspace') backspace();
+      if (e.key === 'Escape') clearAll();
+    });
+
+    render();
+  </script>
+</body>
+</html>
